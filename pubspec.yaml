@@ -1,0 +1,53 @@
+name: task_manager
+description: "Application de gestion des tâches hors ligne."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.6 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+#  permission_handler: ^11.0.0
+  fl_chart: ^0.68.0  # Pour le graphique circulaire
+
+  # UI
+  cupertino_icons: ^1.0.2
+
+  # Base de données
+  sqflite: ^2.3.0
+  path: ^1.8.3
+
+  # Utilitaires
+  intl: ^0.18.1
+
+  # Notifications
+  flutter_local_notifications: ^16.3.0
+  workmanager: ^0.5.1
+
+  # Vocal
+  speech_to_text: ^6.5.1
+  flutter_tts: ^3.8.5
+
+  # Vibration
+  vibration: ^1.7.7
+
+  # Supprimez cette ligne :
+  # flutter_native_timezone: ^2.0.0
+
+  # Gardez uniquement celle-ci :
+  flutter_timezone: ^1.0.8
+  timezone: ^0.9.2
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/

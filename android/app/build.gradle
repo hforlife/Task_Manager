@@ -1,0 +1,70 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader('UTF-8') { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+if (flutterVersionCode == null) {
+    flutterVersionCode = '1'
+}
+
+def flutterVersionName = localProperties.getProperty('flutter.versionName')
+if (flutterVersionName == null) {
+    flutterVersionName = '1.0'
+}
+
+android {
+    namespace "com.example.task_manager"
+    compileSdkVersion 34  // Changé : version fixe au lieu de flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11  // Changé : 11 au lieu de 1_8
+        targetCompatibility JavaVersion.VERSION_11  // Changé : 11 au lieu de 1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'  // Changé : '11' au lieu de '1.8'
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+    }
+
+    defaultConfig {
+        applicationId "com.example.task_manager"
+        // ✅ CORRECTION CRITIQUE : minSdk forcé à 21 (problème speech_to_text)
+        minSdkVersion 21  // Changé : valeur fixe au lieu de flutter.minSdkVersion
+        targetSdkVersion 34  // Changé : version fixe au lieu de flutter.targetSdkVersion
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+
+        // ✅ Ajout pour la reconnaissance vocale
+        multiDexEnabled true
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source '../..'
+}
+
+dependencies {
+    // ✅ Ajout pour support multidex (évite les erreurs de méthode)
+    implementation 'androidx.multidex:multidex:2.0.1'
+}
