@@ -9,6 +9,7 @@ class Task {
   bool isCompleted;
   DateTime createdAt;
   String? voiceCommand;
+  String? audioPath;
 
   Task({
     this.id,
@@ -21,6 +22,7 @@ class Task {
     this.isCompleted = false,
     required this.createdAt,
     this.voiceCommand,
+    this.audioPath,
   });
 
   Map<String, dynamic> toMap() {
@@ -35,6 +37,7 @@ class Task {
       'is_completed': isCompleted ? 1 : 0,
       'created_at': createdAt.toIso8601String(),
       'voice_command': voiceCommand,
+      'audio_path': audioPath, // <-- AJOUTÉ POUR SQLITE
     };
   }
 
@@ -50,6 +53,7 @@ class Task {
       isCompleted: map['is_completed'] == 1,
       createdAt: DateTime.parse(map['created_at']),
       voiceCommand: map['voice_command'],
+      audioPath: map['audio_path'], // <-- AJOUTÉ POUR LA RÉCUPÉRATION
     );
   }
 }

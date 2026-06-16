@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart'; // <-- AJOUTÉ
+import 'package:record/record.dart'; // <-- AJOUTÉ
 import '../database/database_helper.dart';
 import '../models/task_model.dart';
 import '../services/voice_service.dart';
@@ -17,11 +20,16 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
 
+  // Gestion de l'enregistrement Audio (Style WhatsApp)
+  final Record _audioRecorder = Record(); // <-- AJOUTÉ
+  bool _isRecordingAudio = false; // <-- AJOUTÉ
+  String? _savedAudioPath; // <-- AJOUTÉ
+
   DateTime _selectedDate = DateTime.now();
   TimeOfDay _selectedTime = TimeOfDay.now();
   String _frequency = 'once';
   int _repeatCount = 1;
-  bool _isListening = false;
+  bool _isListening = false; // Pour le Speech-to-Text classique
 
   final List<String> _frequencyOptions = ['once', 'daily', 'weekly', 'monthly'];
   final Map<String, String> _frequencyLabels = {
@@ -43,7 +51,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await VoiceService.instance.initialize();
@@ -53,10 +60,55 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     });
   }
 
-  /// Ouvre la BottomSheet d'écoute vocale dynamique et interactive
+  /// FONCTION : Démarrer l'enregistrement de la note vocale (Bambara ou autre)
+  /// FONCTION : Démarrer l'enregistrement de la note vocale (Syntaxe v4)
+  Future<void> _startAudioRecording() async {
+    try {
+      if (await _audioRecorder.hasPermission()) {
+        final directory = await getApplicationDocumentsDirectory();
+        final String filePath =
+            '${directory.path}/audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+        // En version 4, on passe directement l'encoder dans start()
+        await _audioRecorder.start(
+          path: filePath,
+          encoder: AudioEncoder.aacLc, // L'encoder reste le même
+        );
+
+        setState(() {
+          _isRecordingAudio = true;
+          _savedAudioPath = filePath;
+        });
+      }
+    } catch (e) {
+      print("Erreur démarrage enregistrement : $e");
+    }
+  }
+
+  /// FONCTION : Arrêter l'enregistrement et sauvegarder le fichier
+  Future<void> _stopAudioRecording() async {
+    try {
+      final path = await _audioRecorder.stop();
+      setState(() {
+        _isRecordingAudio = false;
+        _savedAudioPath = path;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('🎙️ Note vocale enregistrée avec succès !'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      print("Erreur arrêt enregistrement : $e");
+    }
+  }
+
+  /// Ouvre la BottomSheet d'écoute vocale dynamique (Speech to text en Français)
   void _openVoiceInputOverlay() {
     String textSpoken = "";
-
     showModalBottomSheet(
       context: context,
       isDismissible: true,
@@ -69,7 +121,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           builder: (context, setModalState) {
             return Container(
               padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-              width: double.infinity,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -156,13 +207,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    _isListening
-                        ? "Appuyez pour arrêter"
-                        : "Appuyez pour parler",
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        fontSize: 12),
-                  )
+                      _isListening
+                          ? "Appuyez pour arrêter"
+                          : "Appuyez pour parler",
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.outline,
+                          fontSize: 12))
                 ],
               ),
             );
@@ -183,7 +233,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✨ Assistant IA : Tâche configurée !'),
+            content: const Text('✨ Assistant IA : Tâche configurée !'),
             backgroundColor: Theme.of(context).colorScheme.primary,
             behavior: SnackBarBehavior.floating,
           ),
@@ -242,24 +292,23 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       voiceCommand: _descriptionController.text.isNotEmpty
           ? _descriptionController.text
           : null,
+      audioPath: _savedAudioPath, // <-- SAUVEGARDE DU CHEMIN AUDIO HORS LIGNE
     );
 
-    // Insertion en base locale
     final id = await DatabaseHelper.instance.insertTask(task);
     task.id = id;
 
-    // Planification robuste via zonedSchedule
     await NotificationService.instance.scheduleTaskReminders(task);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Tâche enregistrée hors ligne !'),
+          content: Text('Tâche enregistrée avec son audio !'),
           backgroundColor: Colors.green,
           behavior: SnackBarBehavior.floating,
         ),
       );
-      Navigator.pop(context, true); // Quitte l'écran et informe l'accueil
+      Navigator.pop(context, true);
     }
   }
 
@@ -280,7 +329,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Zone de titre de la tâche avec Micro intégré de façon moderne
+              // Champ Titre (Saisie ou Dictée Fr)
               TextFormField(
                 controller: _titleController,
                 style:
@@ -305,7 +354,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Description
+              // Champ Description
               TextFormField(
                 controller: _descriptionController,
                 maxLines: 2,
@@ -317,25 +366,92 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                       borderRadius: BorderRadius.circular(16)),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
 
+              // ================= ZONE NOTE VOCALE (STYLE WHATSAPP) =================
+              Card(
+                color: _isRecordingAudio
+                    ? Colors.red.withOpacity(0.1)
+                    : theme.colorScheme.surfaceVariant.withOpacity(0.3),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                      color: _isRecordingAudio
+                          ? Colors.red
+                          : theme.colorScheme.outlineVariant.withOpacity(0.5)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Row(
+                    children: [
+                      IconButton.filled(
+                        onPressed: _isRecordingAudio
+                            ? _stopAudioRecording
+                            : _startAudioRecording,
+                        // 🛠️ REMPLACE LA LIGNE backgroundColor PAR LE STYLE CI-DESSOUS :
+                        style: IconButton.styleFrom(
+                          backgroundColor: _isRecordingAudio
+                              ? Colors.red
+                              : theme.colorScheme.primary,
+                        ),
+                        icon: Icon(
+                            _isRecordingAudio
+                                ? Icons.stop
+                                : Icons.mic_none_rounded,
+                            color: Colors.white),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _isRecordingAudio
+                                  ? "Enregistrement audio en cours..."
+                                  : "Enregistrer une note en Bambara",
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: _isRecordingAudio
+                                    ? Colors.red
+                                    : theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              _savedAudioPath != null
+                                  ? "Audio sauvegardé ! (Prêt à l'envoi)"
+                                  : "Maintenez ou cliquez pour enregistrer l'explication",
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_savedAudioPath != null && !_isRecordingAudio)
+                        const Icon(Icons.check_circle, color: Colors.green)
+                    ],
+                  ),
+                ),
+              ),
+              // =====================================================================
+
+              const SizedBox(height: 24),
               Text('Planification temporelle',
                   style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary)),
               const SizedBox(height: 10),
 
-              // Sélecteurs de Temps (Date & Heure sous forme de tuiles design)
+              // Date et Heure
               Row(
                 children: [
                   Expanded(
                     child: Card(
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        side:
-                            BorderSide(color: theme.colorScheme.outlineVariant),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                          side: BorderSide(
+                              color: theme.colorScheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(14)),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: _selectDate,
@@ -373,10 +489,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     child: Card(
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        side:
-                            BorderSide(color: theme.colorScheme.outlineVariant),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                          side: BorderSide(
+                              color: theme.colorScheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(14)),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: _selectTime,
@@ -412,7 +527,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Sélecteur de Fréquence
+              // Fréquence
               DropdownButtonFormField<String>(
                 value: _frequency,
                 decoration: InputDecoration(
@@ -429,7 +544,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Sélecteur du Nombre de Rappels
+              // Répétitions
               DropdownButtonFormField<int>(
                 value: _repeatCount,
                 decoration: InputDecoration(
@@ -446,7 +561,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ),
               const SizedBox(height: 40),
 
-              // Actions d'enregistrement principal
+              // Validation
               FilledButton.icon(
                 onPressed: _saveTask,
                 icon: const Icon(Icons.check_circle_outline_rounded),
@@ -470,6 +585,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _audioRecorder.dispose(); // <-- AJOUTÉ : Libère le micro proprement
     super.dispose();
   }
 }
