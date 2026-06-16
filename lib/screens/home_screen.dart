@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../database/database_helper.dart';
 import '../models/task_model.dart';
 import 'add_task_screen.dart';
@@ -13,19 +14,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
+  int _currentTabIndex = 0;
   List<Task> _todayTasks = [];
   List<Task> _upcomingTasks = [];
   int _totalTasks = 0;
   double _completionRate = 0.0;
 
   final DatabaseHelper _db = DatabaseHelper.instance;
-
-  // Palette de couleurs moderne
-  static const Color primaryColor = Color(0xFF5B67F2);
-  static const Color secondaryColor = Color(0xFF7C3AED);
-  static const Color successColor = Color(0xFF22C55E);
-  static const Color backgroundColor = Color(0xFFF7F8FC);
 
   @override
   void initState() {
@@ -40,256 +35,225 @@ class _HomeScreenState extends State<HomeScreen> {
     final total = await _db.getTotalTasksCount();
     final rate = await _db.getCompletionRate();
 
-    setState(() {
-      _todayTasks = todayTasks;
-      _upcomingTasks = upcomingTasks;
-      _totalTasks = total;
-      _completionRate = rate;
-    });
+    if (mounted) {
+      setState(() {
+        _todayTasks = todayTasks;
+        _upcomingTasks = upcomingTasks;
+        _totalTasks = total;
+        _completionRate = rate;
+      });
+    }
+  }
+
+  /// Ouvre l'écran d'ajout sous forme de route ou de BottomSheet
+  void _navigateToAddTask() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const AddTaskScreen()),
+    );
+    // Si une tâche a été ajoutée, on rafraîchit les données
+    _loadData();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      body: _selectedIndex == 0 ? _buildHomeScreen() : _buildOtherScreens(),
-      bottomNavigationBar: _buildBottomNavigationBar(),
-      floatingActionButton: _selectedIndex == 0
-          ? FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AddTaskScreen()),
-          ).then((_) => _loadData());
-        },
-        icon: const Icon(Icons.add),
-        label: const Text("Nouvelle tâche"),
-        backgroundColor: primaryColor,
-      )
-          : null,
-    );
-  }
-
-  Widget _buildOtherScreens() {
-    final screens = [
-      const SizedBox.shrink(), // Placeholder pour l'accueil
-      const AddTaskScreen(),
+    // Liste des vues principales (Le bouton Ajouter est maintenant un FAB global)
+    final views = [
+      _buildHomeDashboard(),
       HistoryScreen(onTaskUpdated: _loadData),
     ];
-    return screens[_selectedIndex];
-  }
 
-  Widget _buildBottomNavigationBar() {
-    return NavigationBar(
-      height: 75,
-      elevation: 8,
-      backgroundColor: Colors.white,
-      indicatorColor: primaryColor.withOpacity(0.2),
-      selectedIndex: _selectedIndex,
-      onDestinationSelected: (index) {
-        setState(() {
-          _selectedIndex = index;
-        });
-      },
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: "Accueil",
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.add_circle_outline),
-          selectedIcon: Icon(Icons.add_circle),
-          label: "Ajouter",
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.history_outlined),
-          selectedIcon: Icon(Icons.history),
-          label: "Historique",
-        ),
-      ],
+    return Scaffold(
+      body: views[_currentTabIndex],
+
+      // FloatingActionButton moderne et flottant pour l'ajout rapide
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _navigateToAddTask,
+        elevation: 4,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text("Nouvelle tâche",
+            style: TextStyle(fontWeight: FontWeight.bold)),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentTabIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _currentTabIndex = index;
+          });
+        },
+        height: 65,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_customize_outlined),
+            selectedIcon: Icon(Icons.dashboard_customize),
+            label: 'Tableau de bord',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_toggle_off_outlined),
+            selectedIcon: Icon(Icons.history_rounded),
+            label: 'Historique',
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildHomeScreen() {
-    return CustomScrollView(
-      slivers: [
-        // Header moderne avec dégradé
-        SliverAppBar(
-          expandedHeight: 180,
-          pinned: true,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          flexibleSpace: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xFF4F46E5),
-                  Color(0xFF6366F1),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: const FlexibleSpaceBar(
-              title: Text(
-                "TaskFlow",
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            IconButton(
-              onPressed: _loadData,
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-            )
-          ],
-        ),
+  /// Vue du Tableau de Bord Principal
+  Widget _buildHomeDashboard() {
+    final theme = Theme.of(context);
 
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverAppBar.large(
+            title: Row(
               children: [
-                // Message de bienvenue
+                // Intégration de l'icône seule de manière fluide
+                Image.asset(
+                  'assets/logo_icon.png',
+                  height: 32,
+                  width: 32,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(width: 12),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      "Bonjour 👋",
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      "Voici vos tâches d'aujourd'hui.",
+                      'Maestro',
                       style: TextStyle(
-                        color: Colors.grey.shade600,
+                        fontWeight: FontWeight.w900,
+                        color: theme.colorScheme.onBackground,
+                        fontSize: 24, // Ajustement de la taille pour la Row
+                      ),
+                    ),
+                    Text(
+                      'Vos objectifs hors ligne',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 20),
-
-                // Dashboard statistiques moderne
-                _buildStatsCard(),
-
-                const SizedBox(height: 20),
-
-                // Barre de progression
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "Progression",
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: LinearProgressIndicator(
-                        value: _completionRate,
-                        minHeight: 10,
-                        backgroundColor: Colors.grey.shade200,
-                        color: successColor,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      "${(_completionRate * 100).toInt()}% complété",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // Section Tâches du jour
-                _buildSectionTitle('Tâches du jour', Icons.calendar_today),
-                const SizedBox(height: 12),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 500),
-                  child: Column(
-                    key: ValueKey(_todayTasks.length),
-                    children: _buildTaskList(_todayTasks, isToday: true),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Section Tâches à venir
-                _buildSectionTitle('Tâches à venir', Icons.schedule),
-                const SizedBox(height: 12),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 500),
-                  child: Column(
-                    key: ValueKey(_upcomingTasks.length),
-                    children: _buildTaskList(_upcomingTasks, isToday: false),
-                  ),
-                ),
-
-                const SizedBox(height: 80), // Espace pour le FAB
               ],
             ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: _loadData,
+              ),
+              const SizedBox(width: 8),
+            ],
           ),
-        ),
-      ],
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  16, 8, 16, 100), // Marge en bas pour ne pas cacher par le FAB
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildModernStatsCard(theme),
+                  const SizedBox(height: 28),
+                  _buildSectionHeader('📅 Tâches du jour', _todayTasks.length),
+                  const SizedBox(height: 12),
+                  ..._buildTaskList(_todayTasks),
+                  const SizedBox(height: 28),
+                  _buildSectionHeader('📋 À venir', _upcomingTasks.length),
+                  const SizedBox(height: 12),
+                  ..._buildTaskList(_upcomingTasks),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildStatsCard() {
+  /// Widget de Statistiques Premium avec un graphique Circulaire (PieChart)
+  Widget _buildModernStatsCard(ThemeData theme) {
+    final int completedTasks = (_totalTasks * _completionRate).round();
+    final int remainingTasks = _totalTasks - completedTasks;
+
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
-            Color(0xff5B67F2),
-            Color(0xff7A7DFF),
+            theme.colorScheme.primaryContainer.withOpacity(0.7),
+            theme.colorScheme.surfaceVariant.withOpacity(0.4)
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.blue.withOpacity(.3),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          )
-        ],
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+            color: theme.colorScheme.outlineVariant.withOpacity(0.5)),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _buildDashboardItem(
-              Icons.task_alt_rounded,
-              "Tâches",
-              _totalTasks.toString(),
+          // Graphique en anneau dynamique
+          SizedBox(
+            height: 85,
+            width: 85,
+            child: PieChart(
+              PieChartData(
+                sectionsSpace: 4,
+                centerSpaceRadius: 28,
+                startDegreeOffset: -90,
+                sections: [
+                  PieChartSectionData(
+                    color: theme.colorScheme.primary,
+                    value: _totalTasks == 0 ? 0 : completedTasks.toDouble(),
+                    title: '',
+                    radius: 12,
+                  ),
+                  PieChartSectionData(
+                    color: theme.colorScheme.outlineVariant,
+                    value: _totalTasks == 0 ? 1 : remainingTasks.toDouble(),
+                    title: '',
+                    radius: 10,
+                  ),
+                ],
+              ),
             ),
           ),
-          Container(
-            width: 1,
-            height: 70,
-            color: Colors.white24,
-          ),
+          const SizedBox(width: 24),
+          // Indicateurs textuels
           Expanded(
-            child: _buildDashboardItem(
-              Icons.check_circle,
-              "Réussite",
-              "${(_completionRate * 100).toInt()}%",
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Progression',
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${(_completionRate * 100).toInt()}% des tâches accomplies',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const Divider(height: 16, thickness: 0.5),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildMiniIndicator(
+                        'Total', _totalTasks, theme.colorScheme.onSurface),
+                    _buildMiniIndicator(
+                        'Faites', completedTasks, theme.colorScheme.primary),
+                  ],
+                ),
+              ],
             ),
           )
         ],
@@ -297,145 +261,88 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildDashboardItem(
-      IconData icon,
-      String title,
-      String value,
-      ) {
+  Widget _buildMiniIndicator(String label, int count, Color color) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(
-          radius: 25,
-          backgroundColor: Colors.white24,
-          child: Icon(icon, color: Colors.white),
-        ),
-        const SizedBox(height: 12),
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
         Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 28,
-          ),
+          '$count',
+          style: TextStyle(
+              fontSize: 16, fontWeight: FontWeight.bold, color: color),
         ),
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white70,
-          ),
-        )
       ],
     );
   }
 
-  Widget _buildSectionTitle(String title, IconData icon) {
+  Widget _buildSectionHeader(String title, int count) {
+    final theme = Theme.of(context);
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        Text(
+          title,
+          style: theme.textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         Container(
-          padding: const EdgeInsets.all(10),
+          // padding: const EdgeInsets.symmetric(horizontal: 10, py: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: primaryColor.withOpacity(0.1),
+            color: theme.colorScheme.primary.withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(
-            icon,
-            color: primaryColor,
-            size: 24,
-          ),
-        ),
-        const SizedBox(width: 15),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
+          child: Text(
+            '$count',
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.primary),
           ),
         ),
       ],
     );
   }
 
-  List<Widget> _buildTaskList(List<Task> tasks, {required bool isToday}) {
+  List<Widget> _buildTaskList(List<Task> tasks) {
     if (tasks.isEmpty) {
       return [
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 40),
-            child: Column(
-              children: [
-                Icon(
-                  isToday ? Icons.celebration_outlined : Icons.inbox_outlined,
-                  size: 80,
-                  color: Colors.grey.shade400,
-                ),
-                const SizedBox(height: 15),
-                Text(
-                  isToday ? "Aucune tâche" : "Aucune tâche à venir",
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  isToday
-                      ? "Profitez de votre journée 🎉"
-                      : "Vous êtes à jour ! ✨",
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
-                    fontSize: 14,
-                  ),
-                )
-              ],
-            ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 32),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Column(
+            children: [
+              Icon(Icons.assignment_turned_in_outlined,
+                  color: Colors.grey, size: 40),
+              SizedBox(height: 8),
+              Text('Aucune tâche pour le moment',
+                  style: TextStyle(color: Colors.grey, fontSize: 14)),
+            ],
           ),
         ),
       ];
     }
 
-    return tasks.asMap().entries.map((entry) {
-      int index = entry.key;
-      Task task = entry.value;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-        child: FadeTransition(
-          opacity: CurvedAnimation(
-            parent: const AlwaysStoppedAnimation(1.0),
-            curve: Interval(
-              index * 0.05,
-              1.0,
-              curve: Curves.easeOut,
-            ),
-          ),
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.1, 0),
-              end: Offset.zero,
-            ).animate(CurvedAnimation(
-              parent: const AlwaysStoppedAnimation(1.0),
-              curve: Interval(
-                index * 0.05,
-                1.0,
-                curve: Curves.easeOut,
+    return tasks
+        .map((task) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TaskCard(
+                task: task,
+                onStatusChanged: () async {
+                  task.isCompleted = !task.isCompleted;
+                  await _db.updateTask(task);
+                  _loadData();
+                },
+                onDeleted: () async {
+                  await _db.deleteTask(task.id!);
+                  _loadData();
+                },
               ),
-            )),
-            child: TaskCard(
-              task: task,
-              onStatusChanged: () async {
-                task.isCompleted = !task.isCompleted;
-                await _db.updateTask(task);
-                _loadData();
-              },
-              onDeleted: () async {
-                await _db.deleteTask(task.id!);
-                _loadData();
-              },
-            ),
-          ),
-        ),
-      );
-    }).toList();
+            ))
+        .toList();
   }
 }
