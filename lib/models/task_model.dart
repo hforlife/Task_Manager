@@ -1,3 +1,16 @@
+enum ReminderMode {
+  notification,
+  voice,
+  voiceAndNotification;
+
+  static ReminderMode fromDatabase(String? value) {
+    return ReminderMode.values.firstWhere(
+      (mode) => mode.name == value,
+      orElse: () => ReminderMode.voice,
+    );
+  }
+}
+
 class Task {
   int? id;
   String title;
@@ -10,6 +23,11 @@ class Task {
   DateTime createdAt;
   String? voiceCommand;
   String? audioPath;
+  ReminderMode reminderMode;
+  int? categoryId;
+  String? categoryName;
+  String? categoryIcon;
+  int? categoryColor;
 
   Task({
     this.id,
@@ -23,6 +41,11 @@ class Task {
     required this.createdAt,
     this.voiceCommand,
     this.audioPath,
+    this.reminderMode = ReminderMode.voice,
+    this.categoryId,
+    this.categoryName,
+    this.categoryIcon,
+    this.categoryColor,
   });
 
   Map<String, dynamic> toMap() {
@@ -38,6 +61,8 @@ class Task {
       'created_at': createdAt.toIso8601String(),
       'voice_command': voiceCommand,
       'audio_path': audioPath, // <-- AJOUTÉ POUR SQLITE
+      'reminder_mode': reminderMode.name,
+      'category_id': categoryId,
     };
   }
 
@@ -54,6 +79,11 @@ class Task {
       createdAt: DateTime.parse(map['created_at']),
       voiceCommand: map['voice_command'],
       audioPath: map['audio_path'], // <-- AJOUTÉ POUR LA RÉCUPÉRATION
+      reminderMode: ReminderMode.fromDatabase(map['reminder_mode'] as String?),
+      categoryId: map['category_id'] as int?,
+      categoryName: map['category_name'] as String?,
+      categoryIcon: map['category_icon'] as String?,
+      categoryColor: map['category_color'] as int?,
     );
   }
 }

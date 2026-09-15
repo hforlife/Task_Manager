@@ -41,7 +41,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.example.task_manager"
+        applicationId "com.h_developpement.maestro"
         // ✅ CORRECTION CRITIQUE : minSdk forcé à 21 (problème speech_to_text)
         minSdkVersion 21  // Changé : valeur fixe au lieu de flutter.minSdkVersion
         targetSdkVersion 34  // Changé : version fixe au lieu de flutter.targetSdkVersion

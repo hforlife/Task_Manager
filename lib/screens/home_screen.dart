@@ -1,10 +1,16 @@
+import 'dart:io';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../database/database_helper.dart';
 import '../models/task_model.dart';
+import '../models/category_model.dart';
 import 'add_task_screen.dart';
 import 'history_screen.dart';
 import 'widgets/task_card.dart';
+import 'task_detail_screen.dart';
+import '../services/notification_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,6 +23,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentTabIndex = 0;
   List<Task> _todayTasks = [];
   List<Task> _upcomingTasks = [];
+  List<Task> _overdueTasks = [];
+  List<TaskCategory> _categories = const [];
+  int? _categoryFilter;
+  StreamSubscription<Map<Object?, Object?>>? _routeSubscription;
   int _totalTasks = 0;
   double _completionRate = 0.0;
 
@@ -26,12 +36,37 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadData();
+    _routeSubscription = NotificationService.instance.routes.listen(_handleRoute);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final target = await NotificationService.instance.getLaunchTarget();
+      if (target != null) _handleRoute(target);
+    });
+  }
+
+  void _handleRoute(Map<Object?, Object?> value) {
+    if (!mounted) return;
+    if (value['route'] == 'add') {
+      _navigateToAddTask();
+    } else if (value['route'] == 'task') {
+      final id = value['taskId'];
+      if (id is int && id >= 0) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => TaskDetailScreen(taskId: id)))
+            .then((_) => _loadData());
+      }
+    }
   }
 
   Future<void> _loadData() async {
     final today = DateTime.now();
-    final todayTasks = await _db.getTasksByDate(today);
-    final upcomingTasks = await _db.getUpcomingTasks();
+    final startTomorrow = DateTime(today.year, today.month, today.day + 1);
+    final todayTasks = (await _db.getTasksByDate(today))
+        .where((task) => !task.dueDate.isBefore(today))
+        .toList();
+    final upcomingTasks = (await _db.getUpcomingTasks())
+        .where((task) => !task.dueDate.isBefore(startTomorrow))
+        .toList();
+    final overdueTasks = await _db.getOverdueTasks();
+    final categories = await _db.getCategories();
     final total = await _db.getTotalTasksCount();
     final rate = await _db.getCompletionRate();
 
@@ -39,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _todayTasks = todayTasks;
         _upcomingTasks = upcomingTasks;
+        _overdueTasks = overdueTasks;
+        _categories = categories;
         _totalTasks = total;
         _completionRate = rate;
       });
@@ -160,14 +197,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildModernStatsCard(theme),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 42,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            selected: _categoryFilter == null,
+                            label: const Text('Toutes'),
+                            onSelected: (_) => setState(() => _categoryFilter = null),
+                          ),
+                        ),
+                        ..._categories.map((category) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                selected: _categoryFilter == category.id,
+                                avatar: Text(category.icon),
+                                label: Text(category.name),
+                                onSelected: (_) => setState(() => _categoryFilter = category.id),
+                              ),
+                            )),
+                      ],
+                    ),
+                  ),
+                  if (_filtered(_overdueTasks).isNotEmpty) ...[
+                    const SizedBox(height: 28),
+                    _buildSectionHeader('En retard', _filtered(_overdueTasks).length),
+                    const SizedBox(height: 12),
+                    ..._buildTaskList(_filtered(_overdueTasks)),
+                  ],
                   const SizedBox(height: 28),
-                  _buildSectionHeader('📅 Tâches du jour', _todayTasks.length),
+                  _buildSectionHeader('Aujourd’hui', _filtered(_todayTasks).length),
                   const SizedBox(height: 12),
-                  ..._buildTaskList(_todayTasks),
+                  ..._buildTaskList(_filtered(_todayTasks)),
                   const SizedBox(height: 28),
-                  _buildSectionHeader('📋 À venir', _upcomingTasks.length),
+                  _buildSectionHeader('À venir', _filtered(_upcomingTasks).length),
                   const SizedBox(height: 12),
-                  ..._buildTaskList(_upcomingTasks),
+                  ..._buildTaskList(_filtered(_upcomingTasks)),
                 ],
               ),
             ),
@@ -176,6 +245,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  List<Task> _filtered(List<Task> tasks) => _categoryFilter == null
+      ? tasks
+      : tasks.where((task) => task.categoryId == _categoryFilter).toList();
 
   /// Widget de Statistiques Premium avec un graphique Circulaire (PieChart)
   Widget _buildModernStatsCard(ThemeData theme) {
@@ -335,14 +408,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 onStatusChanged: () async {
                   task.isCompleted = !task.isCompleted;
                   await _db.updateTask(task);
+                  await NotificationService.instance.updateWidget();
                   _loadData();
                 },
                 onDeleted: () async {
+                  final audioPath = task.audioPath;
                   await _db.deleteTask(task.id!);
+                  if (audioPath != null &&
+                      await _db.countTasksUsingAudio(audioPath) == 0) {
+                    final file = File(audioPath);
+                    if (await file.exists()) await file.delete();
+                  }
+                  await NotificationService.instance.updateWidget();
                   _loadData();
                 },
               ),
             ))
         .toList();
+  }
+
+  @override
+  void dispose() {
+    _routeSubscription?.cancel();
+    super.dispose();
   }
 }

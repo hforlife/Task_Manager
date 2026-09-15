@@ -1,4 +1,4 @@
-name: task_manager
+name: maestro
 description: "Application de gestion des tâches hors ligne."
 publish_to: 'none'
 version: 1.0.0+1
@@ -24,7 +24,6 @@ dependencies:
 
   # Notifications
   flutter_local_notifications: ^16.3.0
-  workmanager: ^0.5.1
 
   # Vocal
   speech_to_text: ^6.5.1

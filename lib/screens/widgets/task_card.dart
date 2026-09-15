@@ -63,7 +63,7 @@ class _TaskCardState extends State<TaskCard> {
       await _audioPlayer.pause();
     } else {
       // 🛠️ REMPLACE DeviceFilePathSource PAR DeviceSource POUR LA VERSION 5.2.1
-      await _audioPlayer.play(UrlSource(widget.task.audioPath!));
+      await _audioPlayer.play(DeviceFileSource(widget.task.audioPath!));
     }
   }
 
@@ -72,6 +72,7 @@ class _TaskCardState extends State<TaskCard> {
     final theme = Theme.of(context);
     final String formattedDate =
         DateFormat('dd MMM yyyy à HH:mm', 'fr_FR').format(widget.task.dueDate);
+    final overdue = !widget.task.isCompleted && widget.task.dueDate.isBefore(DateTime.now());
 
     final Map<String, String> frequencyLabels = {
       'once': 'Unique',
@@ -159,6 +160,23 @@ class _TaskCardState extends State<TaskCard> {
                               : null,
                         ),
                       ),
+                      if (widget.task.categoryName != null || overdue) ...[
+                        const SizedBox(height: 6),
+                        Wrap(spacing: 6, children: [
+                          if (widget.task.categoryName != null)
+                            Chip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Text(widget.task.categoryIcon ?? '📌'),
+                              label: Text(widget.task.categoryName!, style: const TextStyle(fontSize: 11)),
+                            ),
+                          if (overdue)
+                            Chip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Icon(Icons.warning_amber_rounded, size: 15, color: theme.colorScheme.error),
+                              label: Text('EN RETARD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: theme.colorScheme.error)),
+                            ),
+                        ]),
+                      ],
                       if (widget.task.description.isNotEmpty &&
                           widget.task.description != widget.task.title) ...[
                         const SizedBox(height: 2),

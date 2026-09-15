@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -12,10 +16,18 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
   final FlutterTts _flutterTts = FlutterTts();
+  static const MethodChannel _androidReminders = MethodChannel('maestro/reminders');
+  final StreamController<Map<Object?, Object?>> _routes = StreamController.broadcast();
+  Stream<Map<Object?, Object?>> get routes => _routes.stream;
 
   NotificationService._init();
 
   Future<void> init() async {
+    _androidReminders.setMethodCallHandler((call) async {
+      if (call.method == 'openRoute' && call.arguments is Map) {
+        _routes.add(Map<Object?, Object?>.from(call.arguments as Map));
+      }
+    });
     // 1. Initialisation des fuseaux horaires (Obligatoire pour zonedSchedule)
     tz.initializeTimeZones();
     final String timeZoneName = await FlutterTimezone.getLocalTimezone();
@@ -51,6 +63,16 @@ class NotificationService {
     await _flutterTts.setVolume(1.0);
   }
 
+  Future<Map<Object?, Object?>?> getLaunchTarget() async {
+    if (!Platform.isAndroid) return null;
+    final value = await _androidReminders.invokeMethod<Map>('getLaunchTarget');
+    return value == null ? null : Map<Object?, Object?>.from(value);
+  }
+
+  Future<void> updateWidget() async {
+    if (Platform.isAndroid) await _androidReminders.invokeMethod('updateWidget');
+  }
+
   // Callback déclenché au clic ou à la réception selon la config
   static void _onNotificationReceived(NotificationResponse response) async {
     // Optionnel : Gérer l'action ici si l'utilisateur clique sur la notification
@@ -63,15 +85,30 @@ class NotificationService {
     // Annuler d'éventuels anciens rappels résiduels pour cette tâche
     await cancelTaskReminders(task.id!);
 
-    for (int i = 0; i < task.repeatCount; i++) {
+    final count = task.repeatCount == 999 ? 20 : task.repeatCount;
+    for (int i = 0; i < count; i++) {
       // Calcul du décalage (Exemple: toutes les 15 minutes)
       final scheduledTime = task.dueDate.add(Duration(minutes: i * 15));
 
       if (scheduledTime.isAfter(DateTime.now())) {
         // ID unique combinant l'ID de la tâche et l'index du rappel
         final int notificationId = (task.id! * 100) + i;
-        await _scheduleZonedNotification(
-            task, notificationId, i + 1, scheduledTime);
+        if (Platform.isAndroid) {
+          await _androidReminders.invokeMethod('schedule', {
+            'notificationId': notificationId,
+            'taskId': task.id,
+            'title': task.title,
+            'description': task.description,
+            'audioPath': task.audioPath,
+            'reminderMode': task.reminderMode.name,
+            'categoryName': task.categoryName,
+            'categoryIcon': task.categoryIcon,
+            'triggerAtMillis': scheduledTime.millisecondsSinceEpoch,
+          });
+        } else {
+          await _scheduleZonedNotification(
+              task, notificationId, i + 1, scheduledTime);
+        }
       }
     }
   }
@@ -157,6 +194,10 @@ class NotificationService {
 
   /// Annule tous les rappels programmés d'une tâche (en cas de suppression ou complétion)
   Future<void> cancelTaskReminders(int taskId) async {
+    if (Platform.isAndroid) {
+      await _androidReminders.invokeMethod('cancelTask', {'taskId': taskId});
+      return;
+    }
     // On boucle sur un spectre large (ex: jusqu'à 20 répétitions max) pour nettoyer les IDs générés
     for (int i = 0; i < 20; i++) {
       await _notifications.cancel((taskId * 100) + i);
@@ -165,9 +206,14 @@ class NotificationService {
 
   /// Demande l'autorisation de notifier (Android 13+ et iOS)
   Future<bool?> requestPermissions() async {
-    return await _notifications
+    final notificationGranted = await _notifications
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
+    if (Platform.isAndroid) {
+      final canSchedule = await _androidReminders.invokeMethod<bool>('canScheduleExact') ?? true;
+      if (!canSchedule) await _androidReminders.invokeMethod('requestExactAlarm');
+    }
+    return notificationGranted;
   }
 }

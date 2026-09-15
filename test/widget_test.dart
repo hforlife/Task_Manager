@@ -5,26 +5,42 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:task_manager/main.dart';
+import 'package:maestro/models/task_model.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('Task conserve le mode et le chemin du rappel vocal', () {
+    final task = Task(
+      id: 7,
+      title: 'Appeler Moussa',
+      description: 'Concernant le dossier client',
+      dueDate: DateTime(2026, 9, 12, 8),
+      frequency: 'once',
+      repeatCount: 1,
+      createdAt: DateTime(2026, 9, 11),
+      audioPath: '/documents/reminder.m4a',
+      reminderMode: ReminderMode.voiceAndNotification,
+      categoryId: 3,
+      categoryName: 'Travail',
+      categoryIcon: '💼',
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    final restored = Task.fromMap(task.toMap());
+    expect(restored.audioPath, task.audioPath);
+    expect(restored.reminderMode, ReminderMode.voiceAndNotification);
+    expect(restored.categoryId, 3);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('Les anciennes tâches utilisent le rappel vocal par défaut', () {
+    final map = Task(
+      title: 'Ancienne tâche',
+      description: '',
+      dueDate: DateTime(2026, 9, 12),
+      frequency: 'once',
+      repeatCount: 1,
+      createdAt: DateTime(2026, 9, 11),
+    ).toMap()
+      ..remove('reminder_mode');
+    expect(Task.fromMap(map).reminderMode, ReminderMode.voice);
   });
 }
